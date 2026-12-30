@@ -1,5 +1,6 @@
 .claude-plugin/marketplace.json
 .claude-plugin/plugin.json
+.github/workflows/test.yml
 .gitignore
 LICENSE
 PACKAGE_FILES.txt
