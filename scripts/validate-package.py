@@ -56,11 +56,14 @@ packaged_files = package_files()
 manifest_path = ROOT / "PACKAGE_FILES.txt"
 if not manifest_path.is_file():
     raise SystemExit("Add PACKAGE_FILES.txt with the reviewed public package inventory")
-allowed_files = {
-    Path(line)
+inventory = [
+    line
     for line in manifest_path.read_text(encoding="utf-8").splitlines()
     if line.strip()
-}
+]
+allowed_files = {Path(line) for line in inventory}
+if inventory != sorted(inventory):
+    raise SystemExit("Keep PACKAGE_FILES.txt sorted")
 if packaged_files != allowed_files:
     added = sorted(packaged_files - allowed_files)
     missing = sorted(allowed_files - packaged_files)
