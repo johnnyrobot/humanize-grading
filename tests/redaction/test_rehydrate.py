@@ -1,6 +1,5 @@
 """Rehydration must restore names locally and fail on an unmapped token."""
 
-import pytest
 
 from scripts.redaction.rehydrate import rehydrate_text
 from scripts.redaction.roster import RosterEntry, redact_roster

@@ -1,6 +1,5 @@
 """The rubric is the instructor's own document. The parser must read it, not rewrite it."""
 
-from pathlib import Path
 
 import pytest
 

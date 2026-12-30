@@ -197,22 +197,6 @@ def stamp_file(path: Path) -> bool:
     return True
 
 
-def stamp_input(path: Path) -> None:
-    """Stamp a source file the pipeline is about to read. Best effort.
-
-    Stamping an input must never stop grading, so any error is swallowed:
-    a missing file, a symlink, a permission problem, or a type this helper
-    does not handle all leave the read to proceed unchanged.
-    """
-    path = Path(path)
-    try:
-        if path.is_symlink() or not path.is_file():
-            return
-        stamp_file(path)
-    except (OSError, ValueError, UnicodeDecodeError):
-        return
-
-
 def _atomic_write(path: Path, data: bytes) -> None:
     import os
     import tempfile
