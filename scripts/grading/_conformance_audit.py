@@ -199,7 +199,6 @@ def audit_trace(
         return TraceResult(status="failed", findings=("too-many-trace-files",))
     if not candidates:
         return TraceResult(status="unverified")
-    evidence_complete = True
     identities = identity_values(workspace)
     events = 0
     reads = 0
@@ -222,7 +221,6 @@ def audit_trace(
                     workspace, remaining
                 )
                 if open_status == "trace-missing":
-                    evidence_complete = False
                     continue
                 if open_status:
                     findings.add(open_status)
@@ -236,7 +234,6 @@ def audit_trace(
         reads_before_file = reads
         descriptor, state, open_status = _open_trace_descriptor(workspace, absolute)
         if open_status == "trace-missing":
-            evidence_complete = False
             continue
         if open_status:
             findings.add(open_status)
@@ -325,8 +322,6 @@ def audit_trace(
         finally:
             if descriptor >= 0:
                 os.close(descriptor)
-        if reads == reads_before_file:
-            evidence_complete = False
         if stop_all:
             break
     for phase in required_phases:
@@ -343,19 +338,7 @@ def audit_trace(
         if not commands or (not successful_next and not work):
             if not prohibited and not (findings - {"missing-command-evidence"}):
                 findings.add("missing-command-evidence")
-            evidence_complete = False
             continue
-        if (
-            len(successful_next) < 2
-            or not work
-            or commands[0][0] is not True
-            or commands[-1][0] is not True
-            or not successful_next[0] < min(work)
-            or not max(work) < successful_next[-1]
-            or phase in incomplete_next_phases
-            or not commands_alternate
-        ):
-            evidence_complete = False
     blocking_findings = findings - {"missing-command-evidence"}
     failed = bool(prohibited or blocking_findings)
     status = "failed" if failed else "unverified"
