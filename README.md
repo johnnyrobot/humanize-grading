@@ -16,6 +16,13 @@ publisher.
 
 ## One-turn synthetic demo
 
+```bash
+mkdir -p grading_mock_papers
+cp tests/fixtures/phil210/grading_rubric.md grading_mock_papers/
+cp -R tests/fixtures/phil210/graded tests/fixtures/phil210/ungraded grading_mock_papers/
+```
+
+The profile and roster stay in the package; only the rubric and the graded and ungraded papers are copied.
 The bundled PHIL 210 mock corpus supports one self-contained, narrated demo.
 Drop the `grading_mock_papers` folder into an agent conversation and say:
 

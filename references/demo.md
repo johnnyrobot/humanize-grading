@@ -3,6 +3,7 @@
 Use this workflow only when the instructor asks to run the demo with the
 bundled `grading_mock_papers` corpus. The first user message authorizes the
 synthetic demonstration. It does not approve grading for any other folder.
+If the instructor has no such folder, give them the three commands in the README; never pass `tests/fixtures/phil210` itself.
 
 ## Prepare the run
 
