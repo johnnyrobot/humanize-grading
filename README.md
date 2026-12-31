@@ -340,11 +340,6 @@ schema 2 receipt can recover them. Otherwise pass the complete trusted context,
 including the assignment brief path. Do not mix a partial explicit context with
 receipt recovery.
 
-```
-/grade calibrate --course phil210      # learn the instructor's standards
-/grade submissions/essay-3 --course phil210
-```
-
 For each batch, the agent runs the local assignment-brief commands before
 redaction. The human-readable course name can contain spaces (`PHIL 210`), but
 commands use its path-safe course key (`phil210`). The prepared CLI file is the
