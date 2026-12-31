@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 from scripts.grading.calibration import approval_phrase, approve_calibration
 from tests.grading.test_calibration import _install_profile, _write
@@ -25,6 +26,12 @@ def test_profile_exits_fourteen_until_calibration_is_approved(
 ):
     root = tmp_path / ".grading"
     installed = _install_profile(root, profile)
+    installed.write_text(
+        installed.read_text(encoding="utf-8").replace(
+            "**Calibrated**: 2026-08-24", f"**Calibrated**: {datetime.now(UTC).date()}"
+        ),
+        encoding="utf-8",
+    )
     result = _profile_cmd(root, phil210)
     assert result.returncode == 14
     assert "no-receipt" in result.stderr

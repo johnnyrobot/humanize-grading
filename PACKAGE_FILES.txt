@@ -1,5 +1,6 @@
 .claude-plugin/marketplace.json
 .claude-plugin/plugin.json
+.github/workflows/test.yml
 .gitignore
 LICENSE
 PACKAGE_FILES.txt
@@ -62,7 +63,6 @@ scripts/rehydrate.py
 scripts/validate-package.py
 skills/humanizer/SKILL.md
 tests/conftest.py
-tests/test_provenance.py
 tests/fixtures/phil210/graded/paper_1_graded_algorithmic_gatekeeping.md
 tests/fixtures/phil210/graded/paper_2_graded_carbon_pricing_developing_nations.md
 tests/fixtures/phil210/graded/paper_3_graded_gig_economy_ai_slop.md
@@ -87,6 +87,7 @@ tests/grading/test_drafts.py
 tests/grading/test_end_to_end.py
 tests/grading/test_holdout.py
 tests/grading/test_hook.py
+tests/grading/test_no_network.py
 tests/grading/test_package_validation.py
 tests/grading/test_profile.py
 tests/grading/test_profile_command.py
@@ -107,3 +108,4 @@ tests/redaction/test_rehydrate.py
 tests/redaction/test_roster.py
 tests/redaction/test_selfid.py
 tests/redaction/test_tokens.py
+tests/test_provenance.py

@@ -665,6 +665,8 @@ MIT
 
 ## Installation
 
+The scripts require Python 3.11 or newer, and `.docx` submissions require `python-docx`.
+
 Install Grader and Humanizer with the Skills CLI:
 
 ```bash
