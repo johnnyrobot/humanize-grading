@@ -12,10 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .private_files import write_private_text
-try:
-    from scripts.path_safety import read_bytes_limited
-except ModuleNotFoundError:  # direct scripts/redact.py execution
-    from path_safety import read_bytes_limited
+from scripts.path_safety import read_bytes_limited
 
 KINDS = ("STUDENT", "PERSON", "EMAIL", "PHONE", "ID", "URL")
 MAX_TOKEN_MAP_BYTES = 5 * 1024 * 1024
