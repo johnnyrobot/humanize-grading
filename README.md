@@ -136,40 +136,6 @@ agent must not open the rehydrated files; the instructor reviews them locally.
 
 ## How the agent walks an instructor through grading
 
-1. **Choose local or cloud.** The agent asks before it reads any file. Fully
-   local model inference and agent execution are recommended. A cloud run still
-   requires redaction and institutional permission.
-2. **Calibrate once, or when the rubric or profile changes.** Calibration
-   builds a reusable course profile for scoring standards and feedback voice,
-   measures it against held-back graded papers, and records the instructor's
-   exact approval. It stays local because the source samples still carry
-   student identity. Grading refuses until the approval is current.
-3. **Answer assignment-specific questions.** For each batch, the agent asks
-   about the assignment, profile fit, learning goals, required evidence, common
-   mistakes, feedback behavior, boundaries and host mode. It may read the
-   rubric, profile, assignment prompt and instructor-authored course material,
-   but it must not read submissions, the roster, the redaction review file or
-   the token map yet.
-4. **Approve the exact summary.** The agent prepares an identity-free assignment
-   brief, summarizes it and waits for the exact batch-specific phrase. A casual
-   “yes” does not approve anything.
-5. **Let the agent follow the next action.** Only after approval does it run
-   `grade.py next --json`, execute the returned action, and repeat. It prepares
-   each draft pair from the rubric instead of inventing record JSON. After the
-   first two drafts it stops and shows them; the batch continues only after
-   `Approve pilot drafts for <batch>`. Whole-batch verification binds the
-   exact approved brief in a schema 2 receipt and refuses unreviewed or
-   changed drafts. Before publication it shows the consistency flags and
-   waits for `Acknowledge consistency flags for <batch>`.
-   Sandboxed agent tools may reset their working directory between calls, so
-   the agent sets the package directory on every command. If a harness
-   suppresses a repeated `next` call, the agent pauses for `Continue` and runs
-   the same arguments in the new turn. It does not change `--root`, which means
-   the grading state directory and defaults to `.grading`.
-6. **Review the rehydrated drafts and submit them yourself.** Rehydration restores
-   identities on the instructor's machine. The agent must not reopen those
-   files, and the package never sends grades to an LMS.
-
 A short approval exchange looks like this:
 
 ```text
@@ -183,7 +149,8 @@ The agent records that message with `brief approve`, then confirms it with
 `brief check`. Approval is workflow evidence, not a signature, human
 authentication or privacy permission. The instructor must approve again if the
 brief body, course, batch, host mode, purpose, review cadence, pilot size,
-rubric or calibration profile changes.
+rubric or calibration profile changes. The package never sends grades
+to an LMS.
 
 ## Who does what
 
@@ -329,18 +296,11 @@ to local roster attribution, but the model-visible copy does not contain that
 metadata or a tokenized version of it. The removed metadata is recorded only in
 the owner-only private review. Grader reattaches real names locally at the end.
 
-Verification covers the whole grading batch and writes an identity-free schema
-2 receipt. The receipt binds the exact approved assignment brief, redacted
-submissions, drafts, grade records, rubric, profile, redaction manifest and
-pattern reference that passed. Rehydration uses either a complete trusted
-context, including the brief path, or the complete context recovered from that
-receipt. It reruns semantic verification instead of trusting hashes alone and
-requires the token map's redaction-run ID to match the receipt-bound manifest.
-It stages every draft before publishing and leaves the destination unchanged if
-staging fails. Every rehydrated feedback file remains a draft pending instructor
-sign-off. `--force` only replaces an unchanged publication recognized by its
-identity-free marker; it refuses changed, unrelated or unrecognized output and
-uses a recoverable staged swap.
+Rehydration stages every draft before publishing and leaves the destination
+unchanged if staging fails. Every rehydrated feedback file remains a draft
+pending instructor sign-off. `--force` only replaces an unchanged publication
+recognized by its identity-free marker; it refuses changed, unrelated or
+unrecognized output and uses a recoverable staged swap.
 
 The short rehydration command may omit all six context options when a current
 schema 2 receipt can recover them. Otherwise pass the complete trusted context,
@@ -634,30 +594,7 @@ it would have to ask instead of making them up.*
 - **3.2.0** — Grading now uses one authoritative whole-batch lifecycle, versioned verification receipts, staged publication, recoverable safe replacement and advisory consistency checks. Public-release hardening keeps review data outside model context, matches roster identity without case leaks, binds token maps to redaction manifests, reruns semantic verification before rehydration, rejects unsafe paths and collisions, and bounds untrusted inputs. Skills CLI installation now discovers both packaged skills.
 - **3.1.0** — Grader is implemented: calibration with holdout validation, a scoring engine whose every quote is checked against its source, batch resume, a consistency pass, and the optional `block-raw-reads` hook.
 - **3.0.0** — Grader becomes the package. Humanizer moves to `skills/humanizer/` and the 35 patterns move to `references/ai-patterns.md`.
-- **2.11.2** - Removed the plugin symlink and separate Claude Desktop package. Current Claude Code loads the root `SKILL.md` directly, so GitHub's source ZIP now works in Claude Desktop. No change to the 35 patterns.
-- **2.11.1** - Added a Claude Desktop-ready release package with one regular `humanizer/SKILL.md` file. GitHub's source archive still keeps the plugin symlink (fixes #224). No change to the 35 patterns.
-- **2.11.0** - Rewrote all repo guidance, descriptions, checks, and skill instructions in Plain Language. Kept all 35 patterns and their behavior.
-- **2.10.2** - Added the standard `skills/humanizer/` plugin path for Claude Desktop and older loaders. The path links to the root skill, so there is still one prompt (fixes #202).
-- **2.10.1** - Added figurative uses of `gate`, `gated`, and `gating` to §7. Kept real technical uses, such as feature gating and CI quality gates.
-- **2.10.0** - Added patterns #34 and #35 for old drafting ideas left in final text. Added safeguards for real limits, objections, and alternatives (fixes #198). Also improved §24 and the final rewrite step. 35 patterns total.
-- **2.9.2** - Added repeated sentence openings to pattern #11, with a safeguard for deliberate repetition (fixes #206). Expanded §28 to cover casual announcements. 33 patterns total.
-- **2.9.1** - Improved installation and package checks. Removed unsupported metadata, tool approvals, and a repeated long example. 33 patterns total.
-- **2.9.0** - Added the rule against invented facts and updated every example to follow it (fixes #187). Made information more important than paragraph shape, let writing samples override §14, and added three output modes. 33 patterns total.
-- **2.8.3** - Moved the version to `metadata.version` for Agent Skills compatibility. 33 patterns total.
-- **2.8.2** - Replaced the main example with a first-person Lisbon story that keeps the original topic, view, and detail. 33 patterns total.
-- **2.8.1** - Added cross-agent installation, Claude plugin files, and a safeguard for quoted text. 33 patterns total.
-- **2.8.0** - Added patterns #31-33 and expanded pattern #20 to catch chatbot offers. 33 patterns total.
-- **2.7.0** - Added pattern #30, strengthened the dash rule, and expanded pattern #21 to cover unsupported guesses. 30 patterns total.
-- **2.6.0** - Combined repeated workflow text, limited personality guidance to the right content, removed model guesses, and shortened the main example. 29 patterns total.
-- **2.5.1** - Added passive voice and missing subjects. 29 patterns total.
-- **2.5.0** - Added deeper-truth claims, announcements, repeated headings, and clipped negative endings. Tightened the dash rule and corrected the frontmatter. 28 patterns total.
-- **2.4.0** - Added writing-sample matching.
-- **2.3.0** - Added hyphenated word pairs.
-- **2.2.0** - Added a draft check and second rewrite.
-- **2.1.1** - Corrected the curly-quote example.
-- **2.1.0** - Added before/after examples for all 24 patterns.
-- **2.0.0** - Rewrote the skill from the Wikipedia source.
-- **1.0.0** - First release.
+- Earlier history (2.x and 1.0.0): see [blader/humanizer](https://github.com/blader/humanizer).
 
 </details>
 
