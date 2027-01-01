@@ -451,6 +451,63 @@ def _run(*args):
     )
 
 
+def _edited_rubric(tmp_path, phil210, name="edited-rubric.md"):
+    edited = tmp_path / name
+    edited.write_text(
+        (phil210 / "grading_rubric.md")
+        .read_text(encoding="utf-8")
+        .replace("Formulates a sharp, defensible", "Formulates a clear"),
+        encoding="utf-8",
+    )
+    return edited
+
+
+def _verify_cli(phil210, redacted, drafts, root, *, rubric=None, extra=()):
+    return _run(
+        "verify",
+        "--batch",
+        "essay-2",
+        "--course",
+        "phil210",
+        "--rubric",
+        str(rubric or phil210 / "grading_rubric.md"),
+        "--redacted",
+        str(redacted),
+        "--drafts",
+        str(drafts),
+        "--root",
+        str(root),
+        *extra,
+    )
+
+
+def _verify_batch(redacted, drafts, root, phil210):
+    return GradingBatch.open(
+        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
+    ).verify(_inputs(phil210, root))
+
+
+def _point_record_source_outside(tmp_path, drafts):
+    outside = tmp_path / "submissions" / "STUDENT_01.md"
+    outside.parent.mkdir()
+    outside.write_bytes(b"\xff")
+    record_path = drafts / "STUDENT_01.json"
+    record = GradeRecord.load(record_path)
+    record.source = str(outside)
+    record.save(record_path)
+    return record_path
+
+
+def _foreign_context_record(record_path, tmp_path):
+    record = GradeRecord.load(record_path)
+    record.token = "STUDENT_99"
+    record.batch = "essay-9"
+    record.course = "eng999"
+    record.rubric = str(tmp_path / "another-rubric.md")
+    record.profile = str(tmp_path / "another-profile.md")
+    record.save(record_path)
+
+
 def test_verification_inputs_requires_an_assignment_brief(phil210):
     with pytest.raises(TypeError, match="brief"):
         VerificationInputs(
@@ -515,13 +572,7 @@ def test_assignment_brief_gate_runs_before_batch_status(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -545,13 +596,7 @@ def test_unreviewed_redaction_stops_verification_before_entry_loads(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -580,13 +625,7 @@ def test_incomplete_redaction_stops_verification_before_entry_loads(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -629,13 +668,7 @@ def test_unusable_redaction_manifest_stops_before_entry_loads(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert "malformed-redaction-manifest" in {
@@ -699,13 +732,7 @@ def test_grading_batch_verifies_and_persists_a_clean_batch(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert report.blocking_findings == ()
@@ -727,13 +754,7 @@ def test_predictable_verification_temp_symlinks_are_never_followed(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert report.blocking_findings == ()
@@ -753,13 +774,7 @@ def test_verification_refuses_a_manifest_from_another_redaction_result(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert any(
@@ -777,13 +792,7 @@ def test_persisted_verification_writes_one_versioned_receipt(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     receipt = drafts / "_verification.json"
@@ -806,13 +815,7 @@ def test_no_write_verification_writes_neither_offsets_nor_a_receipt(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        ),
+        _inputs(phil210, root),
         persist=False,
     )
 
@@ -830,13 +833,7 @@ def test_receipt_binds_every_identity_free_artifact_with_sha256(
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     receipt_path = drafts / "_verification.json"
@@ -881,13 +878,7 @@ def test_repeated_verification_writes_the_same_receipt_bytes(
     batch = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
 
     batch.verify(inputs)
     first = (drafts / "_verification.json").read_bytes()
@@ -904,13 +895,7 @@ def test_current_receipt_makes_grading_batch_progress_verified(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
     batch.verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     status = batch.status()
@@ -969,13 +954,7 @@ def test_receipt_with_malformed_artifact_evidence_is_rejected(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
     batch.verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
     receipt = drafts / "_verification.json"
     payload = json.loads(receipt.read_text(encoding="utf-8"))
@@ -999,13 +978,7 @@ def test_receipt_requires_one_token_free_markdown_assignment_brief(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
     batch.verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
     receipt = drafts / "_verification.json"
     payload = json.loads(receipt.read_text(encoding="utf-8"))
@@ -1040,13 +1013,7 @@ def test_any_receipt_bound_artifact_change_invalidates_verified_progress(
     batch = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     batch.verify(inputs)
 
     if change == "changed":
@@ -1157,13 +1124,7 @@ def test_reverification_replaces_a_stale_receipt(tmp_path, phil210, approved_bri
     batch = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     batch.verify(inputs)
     (drafts / "STUDENT_01.md").write_text(FEEDBACK + "\n", encoding="utf-8")
     assert "stale-verification-receipt" in {
@@ -1184,13 +1145,7 @@ def test_status_cli_reports_verified_progress_from_a_current_receipt(
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     result = _run(
@@ -1212,24 +1167,12 @@ def test_grading_batch_never_trusts_the_grade_record_source_path(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    outside = tmp_path / "submissions" / "STUDENT_01.md"
-    outside.parent.mkdir()
-    outside.write_bytes(b"\xff")
-    record_path = drafts / "STUDENT_01.json"
-    record = GradeRecord.load(record_path)
-    record.source = str(outside)
-    record.save(record_path)
+    record_path = _point_record_source_outside(tmp_path, drafts)
 
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == ["source-mismatch"]
@@ -1244,24 +1187,12 @@ def test_grading_batch_reports_every_grading_context_mismatch(
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     record_path = drafts / "STUDENT_01.json"
-    record = GradeRecord.load(record_path)
-    record.token = "STUDENT_99"
-    record.batch = "essay-9"
-    record.course = "eng999"
-    record.rubric = str(tmp_path / "another-rubric.md")
-    record.profile = str(tmp_path / "another-profile.md")
-    record.save(record_path)
+    _foreign_context_record(record_path, tmp_path)
 
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1291,13 +1222,7 @@ def test_loaded_profile_must_name_the_requested_course(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=profile_path,
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert any(
@@ -1350,13 +1275,7 @@ def test_grading_batch_accepts_equivalent_normalized_paths(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert report.blocking_findings == ()
@@ -1384,13 +1303,7 @@ def test_grading_batch_aggregates_failures_and_leaves_every_record_unchanged(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert {finding.code for finding in report.blocking_findings} == {
@@ -1426,13 +1339,7 @@ def test_grading_batch_reports_unreadable_artifacts_and_checks_later_work(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1465,13 +1372,7 @@ def test_semantically_malformed_record_does_not_stop_later_verification(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1489,17 +1390,7 @@ def test_missing_profile_invalidates_assignment_approval_before_inventory(
     profile_path = root / "profiles" / "phil210.md"
     profile_path.unlink()
 
-    report = GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=profile_path,
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    report = _verify_batch(redacted, drafts, root, phil210)
 
     assert report.failure is VerificationFailure.MALFORMED
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1521,13 +1412,7 @@ def test_grading_batch_reports_an_unreadable_profile_as_malformed(
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=profile_path,
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert report.failure is VerificationFailure.MALFORMED
@@ -1544,17 +1429,7 @@ def test_missing_profile_stops_before_a_malformed_grade_record_is_read(
     profile_path = root / "profiles" / "phil210.md"
     profile_path.unlink()
 
-    report = GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=profile_path,
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    report = _verify_batch(redacted, drafts, root, phil210)
 
     assert report.failure is VerificationFailure.MALFORMED
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1579,17 +1454,7 @@ def test_missing_profile_stops_before_record_metadata_and_draft_reads(
     profile_path = root / "profiles" / "phil210.md"
     profile_path.unlink()
 
-    report = GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=profile_path,
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    report = _verify_batch(redacted, drafts, root, phil210)
 
     assert report.failure is VerificationFailure.MALFORMED
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1602,13 +1467,7 @@ def test_grading_batch_names_rubric_drift_before_checking_drafts(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    edited = tmp_path / "edited-rubric.md"
-    edited.write_text(
-        (phil210 / "grading_rubric.md")
-        .read_text(encoding="utf-8")
-        .replace("Formulates a sharp, defensible", "Formulates a clear"),
-        encoding="utf-8",
-    )
+    edited = _edited_rubric(tmp_path, phil210)
     record_path = drafts / "STUDENT_01.json"
     record = GradeRecord.load(record_path)
     record.rubric = str(edited)
@@ -1640,24 +1499,12 @@ def test_incomplete_pairs_still_report_available_record_metadata(
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     (drafts / "STUDENT_01.md").unlink()
     record_path = drafts / "STUDENT_01.json"
-    record = GradeRecord.load(record_path)
-    record.token = "STUDENT_99"
-    record.batch = "essay-9"
-    record.course = "eng999"
-    record.rubric = str(tmp_path / "another-rubric.md")
-    record.profile = str(tmp_path / "another-profile.md")
-    record.save(record_path)
+    _foreign_context_record(record_path, tmp_path)
 
     report = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
+        _inputs(phil210, root)
     )
 
     assert [finding.code for finding in report.blocking_findings] == [
@@ -1731,41 +1578,13 @@ def test_grading_batch_reports_a_missing_pattern_reference_as_malformed(
 
 def test_the_cli_passes_a_clean_batch(tmp_path, phil210, approved_brief):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_the_cli_writes_offsets_back_into_the_record(tmp_path, phil210, approved_brief):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    _verify_cli(phil210, redacted, drafts, root)
     payload = json.loads((drafts / "STUDENT_01.json").read_text(encoding="utf-8"))
     assert payload["criteria"][0]["justifications"][0]["offset"] >= 0
 
@@ -1777,22 +1596,7 @@ def test_the_cli_no_write_check_writes_neither_offsets_nor_receipt(
     record_path = drafts / "STUDENT_01.json"
     before = record_path.read_bytes()
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-        "--no-write",
-    )
+    result = _verify_cli(phil210, redacted, drafts, root, extra=("--no-write",))
 
     assert result.returncode == 0
     assert "Nothing written" in result.stdout
@@ -1807,21 +1611,7 @@ def test_the_cli_fails_a_batch_with_a_bad_draft(tmp_path, phil210, approved_brie
         approved_brief,
         feedback=FEEDBACK.replace("— Dr. Vance", "Regards,"),
     )
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
     assert result.returncode == 12
     assert "sign-off" in result.stdout + result.stderr
 
@@ -1845,21 +1635,7 @@ def test_the_cli_never_persists_part_of_a_failing_batch(
         profile=str(root / "profiles" / "phil210.md"),
     ).save(drafts / "STUDENT_02.json")
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
 
     assert result.returncode == 12
     assert "sign-off" in result.stdout + result.stderr
@@ -1870,29 +1646,9 @@ def test_the_cli_never_opens_a_non_redacted_record_source(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    outside = tmp_path / "submissions" / "STUDENT_01.md"
-    outside.parent.mkdir()
-    outside.write_bytes(b"\xff")
-    record_path = drafts / "STUDENT_01.json"
-    record = GradeRecord.load(record_path)
-    record.source = str(outside)
-    record.save(record_path)
+    record_path = _point_record_source_outside(tmp_path, drafts)
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
 
     assert result.returncode == 12
     assert "source-mismatch" in result.stdout + result.stderr
@@ -1904,21 +1660,7 @@ def test_the_verify_cli_reports_missing_bound_profile_as_malformed_brief(
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     (root / "profiles" / "phil210.md").unlink()
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
 
     assert result.returncode == 13
     assert "malformed-assignment-brief" in result.stdout + result.stderr
@@ -1932,21 +1674,7 @@ def test_the_verify_cli_reports_an_unreadable_profile_as_malformed(
     profile_path.write_bytes(b"\xff")
     _replace_approved_brief(root, phil210, approved_brief, profile=profile_path)
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(phil210 / "grading_rubric.md"),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root)
 
     assert result.returncode == 13
     assert "malformed-profile" in result.stdout + result.stderr
@@ -1956,34 +1684,14 @@ def test_the_verify_cli_preserves_rubric_drift_exit_11(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    edited = tmp_path / "edited-rubric.md"
-    edited.write_text(
-        (phil210 / "grading_rubric.md")
-        .read_text(encoding="utf-8")
-        .replace("Formulates a sharp, defensible", "Formulates a clear"),
-        encoding="utf-8",
-    )
+    edited = _edited_rubric(tmp_path, phil210)
     record_path = drafts / "STUDENT_01.json"
     record = GradeRecord.load(record_path)
     record.rubric = str(edited)
     record.save(record_path)
     _replace_approved_brief(root, phil210, approved_brief, rubric=edited)
 
-    result = _run(
-        "verify",
-        "--batch",
-        "essay-2",
-        "--course",
-        "phil210",
-        "--rubric",
-        str(edited),
-        "--redacted",
-        str(redacted),
-        "--drafts",
-        str(drafts),
-        "--root",
-        str(root),
-    )
+    result = _verify_cli(phil210, redacted, drafts, root, rubric=edited)
 
     assert result.returncode == 11
     assert "Thesis" in result.stdout + result.stderr
@@ -2009,13 +1717,7 @@ def test_the_cli_names_drifted_criteria(tmp_path, phil210):
     (root / "profiles" / "phil210.md").write_text(
         (phil210 / "profile_phil210.md").read_text(encoding="utf-8"), encoding="utf-8"
     )
-    edited = tmp_path / "edited.md"
-    edited.write_text(
-        (phil210 / "grading_rubric.md")
-        .read_text(encoding="utf-8")
-        .replace("Formulates a sharp, defensible", "Formulates a clear"),
-        encoding="utf-8",
-    )
+    edited = _edited_rubric(tmp_path, phil210, name="edited.md")
     result = _run(
         "profile", "--course", "phil210", "--rubric", str(edited), "--root", str(root)
     )

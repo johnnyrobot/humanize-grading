@@ -26,9 +26,9 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from redaction.pipeline import (  # noqa: E402
+from scripts.redaction.pipeline import (  # noqa: E402
     EXIT_DESTINATION_NOT_EMPTY,
     EXIT_OK,
     EXIT_UNREADABLE,
@@ -36,9 +36,9 @@ from redaction.pipeline import (  # noqa: E402
     invalidate_existing_redaction,
     run,
 )
-from redaction.manifest import RedactionInvalidationError  # noqa: E402
-from redaction.roster import load_roster  # noqa: E402
-from path_safety import require_component  # noqa: E402
+from scripts.redaction.manifest import RedactionInvalidationError  # noqa: E402
+from scripts.redaction.roster import load_roster  # noqa: E402
+from scripts.path_safety import require_component  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

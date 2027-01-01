@@ -10,16 +10,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-try:
-    from scripts.path_safety import (
-        has_symlink_component,
-        read_bytes_limited,
-    )
-except ModuleNotFoundError:  # direct scripts/redact.py execution
-    from path_safety import (
-        has_symlink_component,
-        read_bytes_limited,
-    )
+from scripts.path_safety import (
+    has_symlink_component,
+    read_bytes_limited,
+)
 from .private_files import write_private_text
 
 SCHEMA = "redaction-batch/3"

@@ -47,7 +47,7 @@ Ask this before reading any file, every run:
 | Answer | What happens |
 | --- | --- |
 | Cloud | Redaction is mandatory. A non-zero exit from `redact.py` blocks the cloud path. |
-| Local | Redaction is on by default. Skipping it takes an explicit `--no-redact`. |
+| Local | Redaction still runs. No command skips it. |
 
 You cannot detect your own host. The answer is the instructor's to give, and
 you must take it at face value. Do not guess from the conversation.
@@ -167,11 +167,11 @@ without it.
 
 ## Two agent workflows
 
-`/grade calibrate --course <course>` learns the instructor's standards. Local
+**Calibrate** learns the instructor's standards. Local
 only. Refuse it when the answer at the gate was "cloud", because calibration
 reads graded work that still carries names.
 
-`/grade <path> --course <course>` grades a folder of submissions. Either host.
+**Grade** grades a folder of submissions. Either host.
 Each grading run includes the assignment briefing above.
 
 Never bundle them. Calibration's local-only constraint must not spread to every
@@ -355,7 +355,7 @@ Every condition refuses rather than guesses.
 | Condition | Behavior |
 | --- | --- |
 | No profile for the course | Refuse. Offer `calibrate`. |
-| Rubric changed since calibration | Warn, name the drifted criteria, ask before proceeding |
+| Rubric changed since calibration | Refuse. Name the drifted criteria and return to calibrate. |
 | Calibration receipt missing, stale, or failed | Refuse. Return to calibrate. |
 | Profile not approved | Refuse. Wait for the exact approval phrase. |
 | Drafts exist past the pilot without approval | Repair. Remove the extra drafts or ask the instructor. |

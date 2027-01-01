@@ -22,22 +22,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-try:
-    from scripts.path_safety import (
-        has_symlink_component,
-        is_within,
-        paths_overlap,
-        read_bytes_limited,
-        require_component,
-    )
-except ModuleNotFoundError:  # direct scripts/redact.py execution
-    from path_safety import (
-        has_symlink_component,
-        is_within,
-        paths_overlap,
-        read_bytes_limited,
-        require_component,
-    )
+from scripts.path_safety import (
+    has_symlink_component,
+    is_within,
+    paths_overlap,
+    read_bytes_limited,
+    require_component,
+)
 
 from .candidates import (
     Candidate,

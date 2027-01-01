@@ -30,10 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .tokens import TokenMap
-try:
-    from scripts.path_safety import read_text_limited
-except ModuleNotFoundError:  # direct scripts/redact.py execution
-    from path_safety import read_text_limited
+from scripts.path_safety import read_text_limited
 
 CONTEXT_WIDTH = 40
 

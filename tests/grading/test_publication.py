@@ -144,21 +144,15 @@ def _refresh_density(redacted: Path, drafts: Path, token: str) -> None:
     ).save(redacted)
 
 
+def _verify_batch(redacted, drafts, root, phil210):
+    return GradingBatch.open(
+        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
+    ).verify(_inputs(phil210, root))
+
+
 def _verified_fixture(tmp_path, phil210, approved_brief):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     _acknowledge(drafts)
     return redacted, drafts, verified
@@ -167,13 +161,7 @@ def _verified_fixture(tmp_path, phil210, approved_brief):
 def _resume(redacted: Path, drafts: Path, root: Path, phil210: Path):
     return VerifiedBatch.resume(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts),
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        ),
+        _inputs(phil210, root),
     )
 
 
@@ -191,6 +179,45 @@ def _save_map_and_bind_manifest(
         manifest,
         map_sha256=hashlib.sha256(map_path.read_bytes()).hexdigest(),
     ).save(redacted)
+
+
+def _patch_installed_output_mutation(monkeypatch, target):
+    original_replace = Path.replace
+
+    def mutate_after_install(path, destination):
+        installed = original_replace(path, destination)
+        if path.name.startswith(".final-") and Path(destination) == target:
+            (target / "STUDENT_01.md").write_text(
+                "changed after installation", encoding="utf-8"
+            )
+        return installed
+
+    monkeypatch.setattr(Path, "replace", mutate_after_install)
+
+
+def _add_token_to_source_and_draft(redacted, drafts):
+    source = redacted / "STUDENT_01.md"
+    source.write_text(
+        source.read_text(encoding="utf-8") + "\nSTUDENT_01\n",
+        encoding="utf-8",
+    )
+    draft = drafts / "STUDENT_01.md"
+    draft.write_text(
+        draft.read_text(encoding="utf-8").replace(
+            "Your central claim holds.", "STUDENT_01, your central claim holds."
+        ),
+        encoding="utf-8",
+    )
+    _refresh_density(redacted, drafts, "STUDENT_01")
+
+
+def _save_map_with_unmapped_token(tmp_path, redacted, drafts):
+    _add_token_to_source_and_draft(redacted, drafts)
+    token_map = _matching_map(redacted)
+    token_map.allocate("STUDENT", "Maya Lin", "paper.md")
+    map_path = tmp_path / "maps" / "essay-2.json"
+    _save_map_and_bind_manifest(token_map, map_path, redacted)
+    return map_path
 
 
 def test_token_map_renderer_hashes_exact_map_bytes(tmp_path):
@@ -286,13 +313,7 @@ def test_only_persisted_verification_returns_verified_batch(
     batch = GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     )
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
 
     dry_run = batch.verify(inputs, persist=False)
     persisted = batch.verify(inputs)
@@ -308,13 +329,7 @@ def test_persisted_verification_uses_the_exact_receipt_bytes_it_wrote(
     tmp_path, phil210, approved_brief, monkeypatch
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     from scripts.grading import batch as batch_module
 
     original_write = batch_module._write_verification_receipt
@@ -431,17 +446,7 @@ def test_resume_uses_the_receipt_bound_manifest_map_digest(
     tmp_path, phil210, approved_brief, monkeypatch
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     original_load = RedactionManifest.load
     redacted_loads = 0
 
@@ -534,17 +539,7 @@ def test_first_publication_rechecks_output_after_install(
 ):
     _, _, verified = _verified_fixture(tmp_path, phil210, approved_brief)
     target = tmp_path / "final"
-    original_replace = Path.replace
-
-    def mutate_after_install(path, destination):
-        installed = original_replace(path, destination)
-        if path.name.startswith(".final-") and Path(destination) == target:
-            (target / "STUDENT_01.md").write_text(
-                "changed after installation", encoding="utf-8"
-            )
-        return installed
-
-    monkeypatch.setattr(Path, "replace", mutate_after_install)
+    _patch_installed_output_mutation(monkeypatch, target)
 
     report = verified.publish(target, FakeRenderer())
 
@@ -588,17 +583,7 @@ def test_safe_force_restores_prior_publication_when_installed_output_changes(
     target = tmp_path / "final"
     verified.publish(target, FakeRenderer(identity="Maya Lin"))
     before = {path.name: path.read_bytes() for path in target.iterdir()}
-    original_replace = Path.replace
-
-    def mutate_after_install(path, destination):
-        installed = original_replace(path, destination)
-        if path.name.startswith(".final-") and Path(destination) == target:
-            (target / "STUDENT_01.md").write_text(
-                "changed after installation", encoding="utf-8"
-            )
-        return installed
-
-    monkeypatch.setattr(Path, "replace", mutate_after_install)
+    _patch_installed_output_mutation(monkeypatch, target)
 
     report = verified.publish(
         target,
@@ -618,17 +603,7 @@ def test_verified_batch_resume_requires_a_current_receipt(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
 
     current = _resume(redacted, drafts, root, phil210)
     (drafts / "_verification.json").unlink()
@@ -646,13 +621,7 @@ def test_resume_refuses_a_receipt_changed_during_semantic_verification(
     tmp_path, phil210, approved_brief, monkeypatch
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(inputs)
@@ -685,13 +654,7 @@ def test_resume_reports_manifest_change_during_capability_creation(
     tmp_path, phil210, approved_brief, monkeypatch
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(inputs)
@@ -731,17 +694,7 @@ def test_verified_batch_resume_rejects_untrusted_receipts(
     tmp_path, phil210, approved_brief, change, expected_code
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     receipt = drafts / "_verification.json"
     if change == "stale":
         (drafts / "STUDENT_01.md").write_text("changed", encoding="utf-8")
@@ -768,13 +721,7 @@ def test_resume_reruns_semantic_verification_instead_of_trusting_forged_hashes(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(inputs)
@@ -799,13 +746,7 @@ def test_resume_refuses_batch_changed_during_dry_verification(
     tmp_path, phil210, approved_brief, monkeypatch
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     GradingBatch.open(
         BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
     ).verify(inputs)
@@ -843,13 +784,7 @@ def test_resume_rejects_a_separately_approved_brief_not_bound_by_the_receipt(
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     paths = BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    original = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    original = _inputs(phil210, root)
     GradingBatch.open(paths).verify(original)
     replacement_brief = approved_brief(
         root / "assignments" / "replacement.md",
@@ -886,13 +821,7 @@ def test_resume_rejects_other_evidence_paths_not_bound_by_the_receipt(
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     paths = BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    inputs = VerificationInputs(
-        course="phil210",
-        rubric=phil210 / "grading_rubric.md",
-        profile=root / "profiles" / "phil210.md",
-        patterns=PATTERNS_PATH,
-        brief=root / "assignments" / "essay-2.md",
-    )
+    inputs = _inputs(phil210, root)
     GradingBatch.open(paths).verify(inputs)
     receipt = drafts / "_verification.json"
     payload = json.loads(receipt.read_text(encoding="utf-8"))
@@ -923,19 +852,7 @@ def test_verified_batch_publishes_complete_first_destination(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     _acknowledge(drafts)
     renderer = FakeRenderer()
@@ -966,19 +883,7 @@ def test_verified_batch_publishes_complete_first_destination(
 
 def test_publish_revalidates_receipt_before_staging(tmp_path, phil210, approved_brief):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     (drafts / "STUDENT_01.md").write_text("changed", encoding="utf-8")
     renderer = FakeRenderer()
@@ -998,19 +903,7 @@ def test_publish_rejects_renderer_for_another_grading_batch(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     renderer = FakeRenderer(batch="essay-9")
 
@@ -1024,19 +917,7 @@ def test_first_publication_refuses_nonempty_destination(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     _acknowledge(drafts)
     renderer = FakeRenderer()
@@ -1325,19 +1206,7 @@ def test_publish_aggregates_renderer_failures_and_keeps_destination_untouched(
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
     _add_second_draft(redacted, drafts)
-    verified = (
-        GradingBatch.open(BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts))
-        .verify(
-            VerificationInputs(
-                course="phil210",
-                rubric=phil210 / "grading_rubric.md",
-                profile=root / "profiles" / "phil210.md",
-                patterns=PATTERNS_PATH,
-                brief=root / "assignments" / "essay-2.md",
-            )
-        )
-        .verified_batch
-    )
+    verified = _verify_batch(redacted, drafts, root, phil210).verified_batch
     assert verified is not None
     _acknowledge(drafts)
     renderer = FakeRenderer(
@@ -1362,34 +1231,8 @@ def test_rehydrate_cli_publishes_through_verified_batch(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    source = redacted / "STUDENT_01.md"
-    source.write_text(
-        source.read_text(encoding="utf-8") + "\nSTUDENT_01\n",
-        encoding="utf-8",
-    )
-    draft = drafts / "STUDENT_01.md"
-    draft.write_text(
-        draft.read_text(encoding="utf-8").replace(
-            "Your central claim holds.", "STUDENT_01, your central claim holds."
-        ),
-        encoding="utf-8",
-    )
-    _refresh_density(redacted, drafts, "STUDENT_01")
-    token_map = _matching_map(redacted)
-    token_map.allocate("STUDENT", "Maya Lin", "paper.md")
-    map_path = tmp_path / "maps" / "essay-2.json"
-    _save_map_and_bind_manifest(token_map, map_path, redacted)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    map_path = _save_map_with_unmapped_token(tmp_path, redacted, drafts)
+    _verify_batch(redacted, drafts, root, phil210)
     target = tmp_path / "final"
 
     _acknowledge(drafts)
@@ -1440,17 +1283,7 @@ def test_rehydrate_cli_safe_force_replaces_recognized_publication(
     token_map = _matching_map(redacted)
     map_path = tmp_path / "maps" / "essay-2.json"
     _save_map_and_bind_manifest(token_map, map_path, redacted)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     target = tmp_path / "final"
     _acknowledge(drafts)
     command = _rehydrate_command(
@@ -1475,17 +1308,7 @@ def test_rehydrate_cli_recovers_schema_2_receipt_context_and_publishes(
     token_map = _matching_map(redacted)
     map_path = tmp_path / "maps" / "essay-2.json"
     _save_map_and_bind_manifest(token_map, map_path, redacted)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     target = tmp_path / "final"
     (tmp_path / "grading_rubric.md").write_bytes(
         (phil210 / "grading_rubric.md").read_bytes()
@@ -1531,17 +1354,7 @@ def test_rehydrate_cli_refuses_schema_1_receipt_context_without_publishing(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     receipt = drafts / "_verification.json"
     payload = json.loads(receipt.read_text(encoding="utf-8"))
     payload["schema"] = "grading-batch-verification/1"
@@ -1575,17 +1388,7 @@ def test_rehydrate_cli_blocks_publication_when_the_approved_brief_changes(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     brief = root / "assignments" / "essay-2.md"
     brief.write_text(
         brief.read_text(encoding="utf-8") + "\nChanged.\n",
@@ -1642,17 +1445,7 @@ def test_rehydrate_cli_reports_unreadable_map_as_failure(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     target = tmp_path / "final"
 
     result = subprocess.run(
@@ -1678,33 +1471,11 @@ def test_rehydrate_cli_leaves_destination_absent_for_unmapped_token(
     tmp_path, phil210, approved_brief
 ):
     redacted, drafts, root = _write_batch(tmp_path, phil210, approved_brief)
-    source = redacted / "STUDENT_01.md"
-    source.write_text(
-        source.read_text(encoding="utf-8") + "\nSTUDENT_01\n",
-        encoding="utf-8",
-    )
-    draft = drafts / "STUDENT_01.md"
-    draft.write_text(
-        draft.read_text(encoding="utf-8").replace(
-            "Your central claim holds.", "STUDENT_01, your central claim holds."
-        ),
-        encoding="utf-8",
-    )
-    _refresh_density(redacted, drafts, "STUDENT_01")
+    _add_token_to_source_and_draft(redacted, drafts)
     token_map = _matching_map(redacted)
     map_path = tmp_path / "maps" / "essay-2.json"
     _save_map_and_bind_manifest(token_map, map_path, redacted)
-    GradingBatch.open(
-        BatchPaths(batch="essay-2", redacted=redacted, drafts=drafts)
-    ).verify(
-        VerificationInputs(
-            course="phil210",
-            rubric=phil210 / "grading_rubric.md",
-            profile=root / "profiles" / "phil210.md",
-            patterns=PATTERNS_PATH,
-            brief=root / "assignments" / "essay-2.md",
-        )
-    )
+    _verify_batch(redacted, drafts, root, phil210)
     target = tmp_path / "final"
 
     _acknowledge(drafts)
